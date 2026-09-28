@@ -5,7 +5,7 @@ import Purchases from 'react-native-purchases';
 import RecordScreen from './RecordScreen';
 import LogScreen from './LogScreen';
 
-const REVENUECAT_API_KEY_IOS = 'test_uKRxeKRteBRopOeYcovQCkrUyJc';
+const REVENUECAT_API_KEY_IOS = 'appl_dMocJCCKKyiNcEkVqFumTjuvyFc';
 
 type Tab = 'main' | 'log';
 interface BoundaryProps { onBack: () => void; children: React.ReactNode; }

@@ -131,8 +131,10 @@ export default function RecordScreen({ onShowLog }: Props) {
       const customerInfo = await Purchases.getCustomerInfo();
       const active = !!customerInfo.entitlements.active[ENTITLEMENT_ID];
       setIsSubscribed(active);
+      return active;
     } catch (e) {
       console.log('[Somni] subscription check failed', String(e));
+      return isSubscribed;
     }
   }
 
@@ -141,8 +143,8 @@ export default function RecordScreen({ onShowLog }: Props) {
       toggleRecording();
       return;
     }
-    await checkSubscriptionStatus();
-    if (!isSubscribed) {
+    const active = await checkSubscriptionStatus();
+    if (!active) {
       setShowPaywall(true);
       return;
     }

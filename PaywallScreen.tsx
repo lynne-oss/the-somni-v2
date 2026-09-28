@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  SafeAreaView, StyleSheet,
+  SafeAreaView, StyleSheet, Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import Purchases from 'react-native-purchases';
 import { C } from './theme';
 import Btn from './Btn';
 
@@ -16,8 +17,30 @@ interface Props {
   onClose: () => void;
 }
 
+const PRIVACY_URL = 'https://thesomni.app/privacy.html';
+const TERMS_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+
 export default function PaywallScreen({ intentionPreview, onSubscribe, onRestore, onClose }: Props) {
   const [selectedPlan, setSelectedPlan] = useState<Plan>('annual');
+  const [annualPrice, setAnnualPrice] = useState<string | null>(null);
+  const [monthlyPrice, setMonthlyPrice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const offerings = await Purchases.getOfferings();
+        const annualPkg = offerings.current?.availablePackages.find(p => p.packageType === 'ANNUAL');
+        const monthlyPkg = offerings.current?.availablePackages.find(p => p.packageType === 'MONTHLY');
+        if (!mounted) return;
+        if (annualPkg) setAnnualPrice(annualPkg.product.priceString);
+        if (monthlyPkg) setMonthlyPrice(monthlyPkg.product.priceString);
+      } catch (e) {
+        console.log('[Somni] paywall price fetch failed', String(e));
+      }
+    })();
+    return () => { mounted = false; };
+  }, []);
 
   return (
     <SafeAreaView style={s.root}>
@@ -42,10 +65,10 @@ export default function PaywallScreen({ intentionPreview, onSubscribe, onRestore
         >
           <View style={s.planRowTop}>
             <Text style={[s.planName, selectedPlan === 'annual' && s.planNameSelected]}>Annual</Text>
-            <Text style={[s.planBadge, selectedPlan === 'annual' && s.planBadgeSelected]}>Founding price</Text>
           </View>
-          <Text style={[s.planPrice, selectedPlan === 'annual' && s.planPriceSelected]}>£79.99/year</Text>
-          <Text style={[s.planSub, selectedPlan === 'annual' && s.planSubSelected]}>Regular price £99.99/year. Locked in at this rate.</Text>
+          <Text style={[s.planPrice, selectedPlan === 'annual' && s.planPriceSelected]}>
+            {annualPrice ? `${annualPrice}/year` : 'Loading price...'}
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -55,10 +78,10 @@ export default function PaywallScreen({ intentionPreview, onSubscribe, onRestore
         >
           <View style={s.planRowTop}>
             <Text style={[s.planName, selectedPlan === 'monthly' && s.planNameSelected]}>Monthly</Text>
-            <Text style={[s.planBadge, selectedPlan === 'monthly' && s.planBadgeSelected]}>First 3 months £7.99</Text>
           </View>
-          <Text style={[s.planPrice, selectedPlan === 'monthly' && s.planPriceSelected]}>£9.99/month</Text>
-          <Text style={[s.planSub, selectedPlan === 'monthly' && s.planSubSelected]}>After 3 months, £9.99/month.</Text>
+          <Text style={[s.planPrice, selectedPlan === 'monthly' && s.planPriceSelected]}>
+            {monthlyPrice ? `${monthlyPrice}/month` : 'Loading price...'}
+          </Text>
         </TouchableOpacity>
 
         <View style={{ marginTop: 28 }}>
@@ -66,8 +89,18 @@ export default function PaywallScreen({ intentionPreview, onSubscribe, onRestore
         </View>
 
         <Text style={s.finePrint}>
-          Billed at the plan price shown above. Cancel anytime in your Apple ID settings.
+          Payment will be charged to your Apple ID account. Subscriptions renew automatically unless auto-renew is turned off at least 24 hours before the end of the current period. Manage or cancel anytime in your Apple ID account settings.
         </Text>
+
+        <View style={s.legalRow}>
+          <TouchableOpacity onPress={() => Linking.openURL(TERMS_URL)} activeOpacity={0.6}>
+            <Text style={s.legalLink}>Terms of Use</Text>
+          </TouchableOpacity>
+          <Text style={s.legalDivider}>·</Text>
+          <TouchableOpacity onPress={() => Linking.openURL(PRIVACY_URL)} activeOpacity={0.6}>
+            <Text style={s.legalLink}>Privacy Policy</Text>
+          </TouchableOpacity>
+        </View>
 
         <TouchableOpacity onPress={onRestore} activeOpacity={0.6} style={s.restoreWrap}>
           <Text style={s.restore}>Restore purchases</Text>
@@ -92,13 +125,12 @@ const s = StyleSheet.create({
   planRowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   planName: { fontFamily: 'CormorantGaramond_300Light', fontWeight: '300', fontSize: 20, color: C.primary },
   planNameSelected: { color: C.btnText },
-  planBadge: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 10, color: C.secondary, letterSpacing: 1, textTransform: 'uppercase' },
-  planBadgeSelected: { color: C.btnText },
   planPrice: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 18, color: C.primary, marginBottom: 4 },
   planPriceSelected: { color: C.btnText },
-  planSub: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 12, color: C.secondary },
-  planSubSelected: { color: C.btnText },
   finePrint: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 11, color: C.secondary, lineHeight: 17, textAlign: 'center', marginTop: 16 },
+  legalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 14, gap: 8 },
+  legalLink: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 11, color: C.secondary, textDecorationLine: 'underline' },
+  legalDivider: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 11, color: C.secondary },
   restoreWrap: { alignItems: 'center', marginTop: 20 },
   restore: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 12, color: C.secondary, textDecorationLine: 'underline' },
 });

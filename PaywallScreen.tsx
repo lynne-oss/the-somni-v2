@@ -24,6 +24,7 @@ export default function PaywallScreen({ intentionPreview, onSubscribe, onRestore
   const [selectedPlan, setSelectedPlan] = useState<Plan>('annual');
   const [annualPrice, setAnnualPrice] = useState<string | null>(null);
   const [monthlyPrice, setMonthlyPrice] = useState<string | null>(null);
+  const [monthlyTrialDays, setMonthlyTrialDays] = useState<number | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -35,6 +36,27 @@ export default function PaywallScreen({ intentionPreview, onSubscribe, onRestore
         if (!mounted) return;
         if (annualPkg) setAnnualPrice(annualPkg.product.priceString);
         if (monthlyPkg) setMonthlyPrice(monthlyPkg.product.priceString);
+
+        // Free-trial line: only shown when the product has a free intro offer
+        // AND RevenueCat confirms this user is eligible. Anything else
+        // (ineligible, unknown, Android, error) leaves the paywall unchanged.
+        const intro = monthlyPkg?.product.introPrice;
+        if (monthlyPkg && intro && intro.price === 0) {
+          const unit = intro.periodUnit;
+          const n = intro.periodNumberOfUnits;
+          const days = unit === 'DAY' ? n : unit === 'WEEK' ? n * 7 : null;
+          if (days) {
+            try {
+              const id = monthlyPkg.product.identifier;
+              const result = await Purchases.checkTrialOrIntroductoryPriceEligibility([id]);
+              if (mounted && result[id]?.status === Purchases.INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE) {
+                setMonthlyTrialDays(days);
+              }
+            } catch (e) {
+              console.log('[Somni] trial eligibility check failed', String(e));
+            }
+          }
+        }
       } catch (e) {
         console.log('[Somni] paywall price fetch failed', String(e));
       }
@@ -82,6 +104,11 @@ export default function PaywallScreen({ intentionPreview, onSubscribe, onRestore
           <Text style={[s.planPrice, selectedPlan === 'monthly' && s.planPriceSelected]}>
             {monthlyPrice ? `${monthlyPrice}/month` : 'Loading price...'}
           </Text>
+          {!!monthlyTrialDays && !!monthlyPrice && (
+            <Text style={[s.trialNote, selectedPlan === 'monthly' && s.trialNoteSelected]}>
+              {`${monthlyTrialDays} days free, then ${monthlyPrice} a month.`}
+            </Text>
+          )}
         </TouchableOpacity>
 
         <View style={{ marginTop: 28 }}>
@@ -127,6 +154,8 @@ const s = StyleSheet.create({
   planNameSelected: { color: C.btnText },
   planPrice: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 18, color: C.primary, marginBottom: 4 },
   planPriceSelected: { color: C.btnText },
+  trialNote: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 13, color: C.secondary, lineHeight: 19 },
+  trialNoteSelected: { color: C.btnText },
   finePrint: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 11, color: C.secondary, lineHeight: 17, textAlign: 'center', marginTop: 16 },
   legalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 14, gap: 8 },
   legalLink: { fontFamily: 'Inter_300Light', fontWeight: '300', fontSize: 11, color: C.secondary, textDecorationLine: 'underline' },

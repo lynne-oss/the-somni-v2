@@ -52,12 +52,20 @@ const BEDTIME_KEY  = '@somni_bed';
 const WAKETIME_KEY  = '@somni_wake';
 const STATEMENT_KEY = '@somni_statement';
 const FREQUENCY_KEY = '@somni_frequency';
+const MODE_KEY      = '@somni_mode';
 const ENTITLEMENT_ID = 'The Somni Pro';
 
 const NETLIFY_URL = 'https://thesomni.app/.netlify/functions/generate-intention';
 
 type SignalPhase = 'input' | 'loading' | 'result' | 'direct';
 type Frequency = 'delta' | 'alpha' | 'theta';
+type Mode = 'you' | 'i' | 'question';
+
+const MODE_OPTIONS: { value: Mode; name: string; desc: string }[] = [
+  { value: 'i',        name: 'I',        desc: 'Declare it. Said as yourself, as the person you are becoming. Spoken like it is already decided.' },
+  { value: 'you',      name: 'You',      desc: 'Your future self. The version of you who is already there, speaking to you.' },
+  { value: 'question', name: 'Question', desc: 'Ask it. Ask what you want to be true. Let your mind go looking for the answer.' },
+];
 
 function getFrequencyAsset(freq: string) {
   if (freq === 'alpha') return require('./assets/audio/alpha.mp3');
@@ -96,6 +104,7 @@ export default function RecordScreen({ onShowLog }: Props) {
   const [waketime,      setWaketime]      = useState('07:00');
   const [status,        setStatus]        = useState('Record your sleep audio to begin.');
   const [frequency,     setFrequency]     = useState<Frequency>('delta');
+  const [mode,          setMode]          = useState<Mode>('you');
 
   const [signalPhase,   setSignalPhase]   = useState<SignalPhase>('input');
   const [ans1,          setAns1]          = useState('');
@@ -116,6 +125,11 @@ export default function RecordScreen({ onShowLog }: Props) {
   async function selectFrequency(freq: Frequency) {
     setFrequency(freq);
     await AsyncStorage.setItem(FREQUENCY_KEY, freq).catch(() => {});
+  }
+
+  async function selectMode(m: Mode) {
+    setMode(m);
+    await AsyncStorage.setItem(MODE_KEY, m).catch(() => {});
   }
 
   async function stopPlayback() {
@@ -231,8 +245,8 @@ export default function RecordScreen({ onShowLog }: Props) {
         if (!granted) Alert.alert('Notifications disabled', 'Enable notifications for The Somni in iOS Settings.');
         const initMode = { allowsRecording: false, playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' as const };
         await setAudioModeAsync(initMode);
-        const [savedUri, savedBed, savedWake, savedStatement, savedFreq] = await Promise.all([
-          AsyncStorage.getItem(REC_URI_KEY), AsyncStorage.getItem(BEDTIME_KEY), AsyncStorage.getItem(WAKETIME_KEY), AsyncStorage.getItem(STATEMENT_KEY), AsyncStorage.getItem(FREQUENCY_KEY),
+        const [savedUri, savedBed, savedWake, savedStatement, savedFreq, savedMode] = await Promise.all([
+          AsyncStorage.getItem(REC_URI_KEY), AsyncStorage.getItem(BEDTIME_KEY), AsyncStorage.getItem(WAKETIME_KEY), AsyncStorage.getItem(STATEMENT_KEY), AsyncStorage.getItem(FREQUENCY_KEY), AsyncStorage.getItem(MODE_KEY),
         ]);
         if (!mounted.current) return;
         if (savedUri) { setHasRecording(true); setStatus('Recording loaded. Ready to schedule.'); }
@@ -240,6 +254,7 @@ export default function RecordScreen({ onShowLog }: Props) {
         if (savedWake)      setWaketime(savedWake);
         if (savedStatement) setWakeStatement(savedStatement);
         if (savedFreq === 'alpha' || savedFreq === 'theta' || savedFreq === 'delta') setFrequency(savedFreq);
+        if (savedMode === 'you' || savedMode === 'i' || savedMode === 'question') setMode(savedMode);
         console.log('[Somni] checking lastResponsePromise');
         const lastResponse = await lastResponsePromise;
         console.log('[Somni] lastResponse type:', lastResponse?.notification.request.content.data?.type);
@@ -433,7 +448,7 @@ export default function RecordScreen({ onShowLog }: Props) {
       const res = await fetch(NETLIFY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ans1: a1, ans2: a2 }),
+        body: JSON.stringify({ ans1: a1, ans2: a2, mode }),
       });
       if (!res.ok) throw new Error(`Server error ${res.status}: ${await res.text()}`);
       const data = await res.json();
@@ -510,6 +525,18 @@ export default function RecordScreen({ onShowLog }: Props) {
               <TextInput value={ans1} onChangeText={setAns1} multiline style={s.signalInput} placeholderTextColor={C.secondary} placeholder="..." />
               <Text style={[s.label, { marginTop: 24 }]}>What usually pulls you off it</Text>
               <TextInput value={ans2} onChangeText={setAns2} multiline style={s.signalInput} placeholderTextColor={C.secondary} placeholder="..." />
+              <Text style={[s.label, { marginTop: 24 }]}>Choose how you speak to yourself</Text>
+              {MODE_OPTIONS.map(opt => (
+                <TouchableOpacity
+                  key={opt.value}
+                  onPress={() => selectMode(opt.value)}
+                  activeOpacity={0.7}
+                  style={[s.freqRow, mode === opt.value && s.freqRowSelected]}
+                >
+                  <Text style={[s.freqName, mode === opt.value && s.freqNameSelected]}>{opt.name}</Text>
+                  <Text style={[s.freqDesc, mode === opt.value && s.freqDescSelected]}>{opt.desc}</Text>
+                </TouchableOpacity>
+              ))}
               <View style={{ marginTop: 28 }}>
                 <Btn label="Generate" onPress={handleGenerate} />
               </View>
